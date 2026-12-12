@@ -61,13 +61,32 @@ const countdowns = (cfg.countdowns || []).map(c => {
   return { label: c.label, days: Math.round((target - todayUTC) / 864e5) };
 }).filter(c => c.days >= 0).sort((a, b) => a.days - b.days);
 
+// moon phase (days since a known new moon, 6 Jan 2000 18:14 UTC)
+const SYN = 29.530588853;
+const age = (((now.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % SYN + SYN) % SYN;
+const phaseFrac = age / SYN;
+const PHASES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+const moon = {
+  frac: phaseFrac, name: PHASES[Math.floor((phaseFrac * 8 + 0.5)) % 8],
+  lit: Math.round((1 - Math.cos(2 * Math.PI * phaseFrac)) / 2 * 100),
+  toFull: Math.round(age < SYN / 2 ? SYN / 2 - age : SYN - age + SYN / 2),
+  south: cfg.location.latitude < 0
+};
+const fmtLocal = (iso) => { const [h, m] = iso.slice(11, 16).split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+let sun = null;
+if (wx) {
+  const rise = wx.daily.sunrise[0], set = wx.daily.sunset[0];
+  const mins = (Date.parse(set + 'Z') - Date.parse(rise + 'Z')) / 6e4;
+  sun = { rise: fmtLocal(rise), set: fmtLocal(set), daylight: `${Math.floor(mins / 60)}h ${String(Math.round(mins % 60)).padStart(2, '0')}m` };
+}
+
 const quotes = cfg.quotes || [];
 const data = {
   weekday: part({ weekday: 'long' }),
   dateLong: part({ day: 'numeric', month: 'long' }),
   updated: part({ hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase(),
   phase, seed: Y * 1000 + dayOfYear, weather, daily,
-  reading: cfg.reading, countdowns,
+  moon, sun, countdowns,
   quote: quotes.length ? quotes[dayOfYear % quotes.length] : null
 };
 

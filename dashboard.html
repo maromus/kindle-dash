@@ -49,8 +49,12 @@
   /* cards */
   .cards { display: grid; grid-template-columns: 1.45fr 1fr; gap: 26px; }
   .card { border: 4px solid #111; box-shadow: 8px 8px 0 #111; padding: 12px 20px 16px; background: #fff; }
-  .book-title { font-size: 40px; line-height: 1.05; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .book-author { font-size: 34px; color: #444; margin-top: 4px; }
+  .skyrow { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+  .skyrow canvas { width: 78px; height: 78px; image-rendering: pixelated; flex: none; }
+  .moon-name { font-size: 34px; line-height: 1; }
+  .moon-sub { font-size: 28px; color: #444; line-height: 1; margin-top: 2px; }
+  .sunrow { display: flex; justify-content: space-between; font-size: 28px; margin-top: 6px; border-top: 4px dotted #999; padding-top: 2px; color: #333; line-height: 1.05; }
+  .sunrow b { font-weight: normal; color: #111; }
   .bar { display: flex; gap: 4px; margin-top: 14px; align-items: center; }
   .bar i { flex: 1; height: 22px; border: 3px solid #111; }
   .bar i.on { background: #111; }
@@ -94,11 +98,16 @@
     <div class="forecast" id="forecast"></div>
 
     <div class="cards">
-      <div class="card">
-        <div class="label">Now reading</div>
-        <div class="book-title pixel" id="btitle"></div>
-        <div class="book-author" id="bauthor"></div>
-        <div class="bar" id="bar"></div>
+      <div class="card sky">
+        <div class="label">Moon &amp; sky</div>
+        <div class="skyrow">
+          <canvas id="moonicon" width="26" height="26"></canvas>
+          <div>
+            <div class="moon-name pixel" id="mname"></div>
+            <div class="moon-sub" id="msub"></div>
+          </div>
+        </div>
+        <div class="sunrow" id="sunrow"></div>
       </div>
       <div class="card" id="countdowns">
         <div class="label">Counting down</div>
@@ -124,9 +133,10 @@ const SAMPLE = {
     { day: "Tue", code: 3, hi: 22, lo: 13, rain: 30 },
     { day: "Wed", code: 1, hi: 26, lo: 14, rain: 5 }
   ],
-  reading: { title: "Berserk, Volume 1", author: "Kentaro Miura", progress: 35 },
+  moon: { frac: 0.08, name: "Waxing crescent", lit: 6, toFull: 12, south: true },
+  sun: { rise: "5:49 am", set: "8:21 pm", daylight: "14h 32m" },
   countdowns: [ { label: "Christmas", days: 13 }, { label: "New Year's Eve", days: 19 } ],
-  quote: { text: "Not all those who wander are lost — but most of them are looking for the tea.", by: "a cosy proverb" }
+  quote: { text: "Adopt the pace of nature: her secret is patience.", by: "Ralph Waldo Emerson" }
 };
 
 /* ---------- palette & helpers ---------- */
@@ -540,6 +550,28 @@ function icon(canvas, code, isNight) {
   else if (cat === 'storm') { cloud(8, 5, 2); for (const [x, y] of [[9, 9], [8, 10], [7, 11], [9, 11], [8, 12], [7, 13], [6, 14]]) px(x, y, 0); }
 }
 
+/* ---------- pixel moon in its current phase ---------- */
+function moonIcon(canvas, p, south) {
+  const c = canvas.getContext('2d'), N = 26, r = 11.5, cx = 13, cy = 13;
+  c.clearRect(0, 0, N, N);
+  const shade = (x, y) => { // crater texture on the lit side
+    const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453 % 1;
+    const craters = [[9, 9, 2.6], [15, 15, 3.2], [16, 8, 1.8], [8, 16, 1.6], [12, 19, 1.4]];
+    for (const [a, b, rr] of craters) { const d = Math.hypot(x - a, y - b); if (d < rr) return d > rr - 1 ? 226 : 196; }
+    return Math.abs(h) > 0.8 ? 230 : 246;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const nx = (x + 0.5 - cx) / r, ny = (y + 0.5 - cy) / r, d = Math.hypot(nx, ny);
+    if (d > 1) continue;
+    const w = Math.sqrt(1 - ny * ny), k = Math.cos(2 * Math.PI * p);
+    let ux = south ? -nx : nx;                                       // southern hemisphere sees it mirrored
+    const lit = p < 0.5 ? ux > w * k : ux < -w * k;
+    let g = lit ? shade(x, y) : 60 + ((x + y) % 2) * 14;              // dark side: dithered
+    if (d > 0.9) g = 17;                                              // outline
+    c.fillStyle = `rgb(${g},${g},${g})`; c.fillRect(x, y, 1, 1);
+  }
+}
+
 /* ---------- fill in the page ---------- */
 function render(d) {
   document.getElementById('weekday').textContent = d.weekday;
@@ -562,13 +594,15 @@ function render(d) {
     el.innerHTML = `<div class="dn pixel">${x.day}</div><canvas width="16" height="16"></canvas><div class="hl">${Math.round(x.hi)}° <span>${Math.round(x.lo)}°</span></div><div class="rp">${x.rain}% rain</div>`;
     fc.appendChild(el); icon(el.querySelector('canvas'), x.code, false);
   });
-  const r = d.reading || {};
-  document.getElementById('btitle').textContent = r.title || 'Nothing on the go';
-  document.getElementById('bauthor').textContent = r.author || '';
-  const bar = document.getElementById('bar'); bar.innerHTML = '';
-  const pct = Math.max(0, Math.min(100, r.progress || 0));
-  for (let i = 0; i < 12; i++) { const s = document.createElement('i'); if ((i + 1) / 12 <= pct / 100 + 1e-9) s.className = 'on'; bar.appendChild(s); }
-  bar.insertAdjacentHTML('beforeend', `<b>${pct}%</b>`);
+  const m = d.moon;
+  if (m) {
+    document.getElementById('mname').textContent = m.name;
+    document.getElementById('msub').textContent = m.name === 'Full moon' ? `${m.lit}% lit · full tonight` : `${m.lit}% lit · full in ${m.toFull} day${m.toFull === 1 ? '' : 's'}`;
+    moonIcon(document.getElementById('moonicon'), m.frac, m.south);
+  }
+  const sr = document.getElementById('sunrow');
+  sr.innerHTML = d.sun ? `<span>☀ up <b>${d.sun.rise}</b></span><span>down <b>${d.sun.set}</b></span><span><b>${d.sun.daylight}</b></span>` : '';
+  sr.style.display = d.sun ? '' : 'none';
   const cd = document.getElementById('countdowns'); cd.querySelectorAll('.cd').forEach(n => n.remove());
   (d.countdowns || []).slice(0, 2).forEach(c => cd.insertAdjacentHTML('beforeend',
     `<div class="cd"><div class="n pixel">${c.days === 0 ? '!!' : c.days}</div><div class="t">${c.days === 0 ? 'today!' : c.days === 1 ? 'day' : 'days'}<small>until ${c.label}</small></div></div>`));
