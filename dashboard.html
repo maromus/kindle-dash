@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Enchanted Glade Dashboard</title>
+<style>
+  @font-face { font-family: "Pixelify"; font-weight: 400 700;
+    src: url("node_modules/@fontsource/pixelify-sans/files/pixelify-sans-latin-600-normal.woff2") format("woff2"),
+         url("https://cdn.jsdelivr.net/npm/@fontsource/pixelify-sans/files/pixelify-sans-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "VT323";
+    src: url("node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2") format("woff2"),
+         url("https://cdn.jsdelivr.net/npm/@fontsource/vt323/files/vt323-latin-400-normal.woff2") format("woff2"); }
+
+  /* Paperwhite 4 screen: 1072 x 1448, portrait */
+  html, body { margin: 0; padding: 0; background: #fff; }
+  #screen { width: 1072px; height: 1448px; overflow: hidden; position: relative; background: #fff; color: #111;
+            font-family: "VT323", monospace; }
+  #scene { display: block; width: 1072px; height: 560px; image-rendering: pixelated; }
+  .rule { height: 8px; background: #111; }
+  .rule.thin { height: 4px; background: repeating-linear-gradient(90deg, #111 0 8px, transparent 8px 16px); margin: 0 44px; }
+
+  #info { position: absolute; top: 568px; left: 0; right: 0; bottom: 96px; padding: 20px 44px 0;
+          display: flex; flex-direction: column; gap: 16px; }
+  .pixel { font-family: "Pixelify", "VT323", monospace; }
+  .label { font-family: "Pixelify", monospace; font-size: 26px; letter-spacing: 3px; color: #555; text-transform: uppercase; }
+
+  /* top row: date + current weather */
+  .toprow { display: flex; justify-content: space-between; align-items: center; }
+  .weekday { font-size: 40px; letter-spacing: 4px; text-transform: uppercase; }
+  .datebig { font-size: 78px; line-height: 0.95; white-space: nowrap; }
+  .now { display: flex; align-items: center; gap: 18px; }
+  .now canvas { width: 112px; height: 112px; image-rendering: pixelated; }
+  .temp { font-size: 112px; line-height: 0.85; }
+  .cond { font-size: 38px; line-height: 1; white-space: nowrap; }
+  .details { font-size: 34px; color: #333; display: flex; justify-content: space-between; border-top: 4px dotted #999; border-bottom: 4px dotted #999; padding: 4px 4px 2px; margin-top: -4px; }
+  .details b { font-weight: normal; color: #111; }
+  .sub { font-size: 32px; color: #444; line-height: 1.05; }
+
+  /* forecast */
+  .forecast { display: grid; grid-template-columns: repeat(5, 1fr); border: 4px solid #111; box-shadow: 8px 8px 0 #111; }
+  .day { text-align: center; padding: 8px 0 6px; border-left: 4px dotted #999; }
+  .day:first-child { border-left: none; background: repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 0 0 / 8px 8px; }
+  .day .dn { font-size: 30px; letter-spacing: 2px; }
+  .day canvas { width: 64px; height: 64px; image-rendering: pixelated; display: block; margin: 4px auto; }
+  .day .hl { font-size: 34px; line-height: 1; }
+  .day .hl span { color: #666; }
+  .day .rp { font-size: 26px; color: #555; line-height: 1.1; }
+
+  /* cards */
+  .cards { display: grid; grid-template-columns: 1.45fr 1fr; gap: 26px; }
+  .card { border: 4px solid #111; box-shadow: 8px 8px 0 #111; padding: 12px 20px 16px; background: #fff; }
+  .book-title { font-size: 40px; line-height: 1.05; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .book-author { font-size: 34px; color: #444; margin-top: 4px; }
+  .bar { display: flex; gap: 4px; margin-top: 14px; align-items: center; }
+  .bar i { flex: 1; height: 22px; border: 3px solid #111; }
+  .bar i.on { background: #111; }
+  .bar b { font-family: "Pixelify", monospace; font-size: 30px; margin-left: 10px; font-weight: 600; }
+  .cd { display: flex; align-items: baseline; gap: 12px; margin-top: 2px; }
+  .cd .n { font-size: 52px; line-height: 0.95; min-width: 92px; text-align: right; }
+  .cd .t { font-size: 32px; line-height: 1; }
+  .cd .t small { display: block; font-size: 25px; color: #555; }
+
+  .quote { font-size: 34px; line-height: 1.02; position: relative; padding-left: 52px; }
+  .quote::before { content: "\201C"; font-family: "Pixelify", monospace; font-size: 96px; position: absolute; left: 0; top: -18px; color: #111; }
+  .quote .by { display: block; font-size: 28px; color: #555; margin-top: 2px; }
+
+  /* bottom strip is left blank: the Kindle draws a live clock here */
+  #footer { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; }
+  #footer .rule.thin { margin-top: 0; }
+  #updated { position: absolute; right: 44px; bottom: 12px; font-size: 24px; color: #777; }
+</style>
+</head>
+<body>
+<div id="screen">
+  <canvas id="scene" width="1072" height="560"></canvas>
+  <div class="rule"></div>
+
+  <div id="info">
+    <div class="toprow">
+      <div>
+        <div class="weekday pixel" id="weekday"></div>
+        <div class="datebig" id="datebig"></div>
+      </div>
+      <div class="now">
+        <canvas id="nowicon" width="16" height="16"></canvas>
+        <div>
+          <div class="temp pixel" id="temp"></div>
+          <div class="cond" id="cond"></div>
+        </div>
+      </div>
+    </div>
+    <div class="details" id="details"></div>
+
+    <div class="forecast" id="forecast"></div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="label">Now reading</div>
+        <div class="book-title pixel" id="btitle"></div>
+        <div class="book-author" id="bauthor"></div>
+        <div class="bar" id="bar"></div>
+      </div>
+      <div class="card" id="countdowns">
+        <div class="label">Counting down</div>
+      </div>
+    </div>
+
+    <div class="quote" id="quote"></div>
+  </div>
+
+  <div id="footer"><div class="rule thin"></div><div id="updated"></div></div>
+</div>
+
+<script>
+/* ---------- sample data (used only when you open this file directly in a browser) ---------- */
+const SAMPLE = {
+  weekday: "Saturday", dateLong: "12 December", updated: "8:30 pm",
+  phase: "day", seed: 346,
+  weather: { ok: true, temp: 27, feels: 26, code: 2, wind: 14, humidity: 38, hi: 31, lo: 17, rain: 10 },
+  daily: [
+    { day: "Today", code: 2, hi: 31, lo: 17, rain: 10 },
+    { day: "Sun", code: 0, hi: 34, lo: 19, rain: 0 },
+    { day: "Mon", code: 61, hi: 24, lo: 15, rain: 70 },
+    { day: "Tue", code: 3, hi: 22, lo: 13, rain: 30 },
+    { day: "Wed", code: 1, hi: 26, lo: 14, rain: 5 }
+  ],
+  reading: { title: "Berserk, Volume 1", author: "Kentaro Miura", progress: 35 },
+  countdowns: [ { label: "Christmas", days: 13 }, { label: "New Year's Eve", days: 19 } ],
+  quote: { text: "Not all those who wander are lost — but most of them are looking for the tea.", by: "a cosy proverb" }
+};
+
+/* ---------- palette & helpers ---------- */
+const P = ['#141414','#3c3c3c','#676767','#929292','#bcbcbc','#e2e2e2','#ffffff'];
+const BAYER = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+let ctx, W, H;
+function px(x, y, c) { if (x < 0 || y < 0 || x >= W || y >= H) return; ctx.fillStyle = P[c]; ctx.fillRect(x, y, 1, 1); }
+function rect(x, y, w, h, c) { ctx.fillStyle = P[c]; ctx.fillRect(x, y, w, h); }
+// continuous grey level L (0..6) -> dithered palette index
+function lv(x, y, L) { L = Math.max(0, Math.min(6, L)); const a = Math.floor(L), f = L - a; return (f * 16 > BAYER[y & 3][x & 3] + 0.5) ? Math.min(6, a + 1) : a; }
+function rng(seed) { let s = seed >>> 0; return () => { s += 0x6D2B79F5; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// mask of circles -> filled blob with optional 1px outline
+function blob(circles, fill, outline) {
+  const inside = (x, y) => circles.some(([cx, cy, r]) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r);
+  let x0 = W, x1 = 0, y0 = H, y1 = 0;
+  circles.forEach(([cx, cy, r]) => { x0 = Math.min(x0, cx - r - 1); x1 = Math.max(x1, cx + r + 1); y0 = Math.min(y0, cy - r - 1); y1 = Math.max(y1, cy + r + 1); });
+  for (let y = Math.floor(y0); y <= y1; y++) for (let x = Math.floor(x0); x <= x1; x++) {
+    if (!inside(x + .5, y + .5)) continue;
+    const edge = !inside(x - .5, y + .5) || !inside(x + 1.5, y + .5) || !inside(x + .5, y - .5) || !inside(x + .5, y + 1.5);
+    px(x, y, edge && outline != null ? outline : fill(x, y));
+  }
+}
+function sprite(rows, x, y, map) {
+  rows.forEach((r, j) => [...r].forEach((ch, i) => { if (map[ch] != null) px(x + i, y + j, map[ch]); }));
+}
+
+function category(code) {
+  if (code === 0) return 'clear';
+  if (code <= 2) return 'partly';
+  if (code === 3) return 'cloudy';
+  if (code === 45 || code === 48) return 'fog';
+  if (code >= 95) return 'storm';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code >= 51) return 'rain';
+  return 'cloudy';
+}
+const CONDITION = { clear: 'Clear skies', partly: 'Partly cloudy', cloudy: 'Overcast', fog: 'Foggy', rain: 'Rainy', snow: 'Snowing', storm: 'Thunderstorms' };
+
+/* ---------- the enchanted glade scene (max detail) ---------- */
+// Painted at 536x280 art pixels (each shown as 2x2 on the Kindle) as grey *levels*
+// 0 (black) .. 9 (white), lit, then dithered to the Kindle's 16 greys.
+function drawScene(d) {
+  const SW = 536, SH = 280;
+  const L = new Float32Array(SW * SH).fill(5);
+  const seed = d.seed || 1, R = rng(seed);
+  const ph = d.phase || 'day', night = ph === 'night', low = ph === 'dawn' || ph === 'dusk';
+  const cat = category(d.weather && d.weather.ok ? d.weather.code : 1);
+  const gloomy = ['cloudy', 'rain', 'storm', 'snow', 'fog'].includes(cat), snowy = cat === 'snow', wet = cat === 'rain' || cat === 'storm';
+  const fair = cat === 'clear' || cat === 'partly';
+
+  const hash = (x, y, s) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 982451653); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const vn = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), e = hash(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v; };
+  const fbm = (x, y, s) => vn(x, y, s) * 0.55 + vn(x * 2.1, y * 2.1, s + 1) * 0.3 + vn(x * 4.3, y * 4.3, s + 2) * 0.15;
+  const inb = (x, y) => x >= 0 && y >= 0 && x < SW && y < SH;
+  const set = (x, y, v) => { x = Math.round(x); y = Math.round(y); if (inb(x, y)) L[y * SW + x] = v; };
+  const get = (x, y) => L[Math.max(0, Math.min(SH - 1, Math.round(y))) * SW + Math.max(0, Math.min(SW - 1, Math.round(x)))];
+  const add = (x, y, v) => { x = Math.round(x); y = Math.round(y); if (inb(x, y)) L[y * SW + x] += v; };
+  const disc = (cx, cy, r, f) => { for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) { const dd = (x - cx) ** 2 + (y - cy) ** 2; if (dd <= r * r) f(x, y, Math.sqrt(dd) / r); } };
+  const line = (x0, y0, x1, y1, f) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0))); for (let k = 0; k <= n; k++) f(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, k / n); };
+
+  // ---------- leafy clumps: a shadowed core covered in individual lit leaves ----------
+  function clump(cx, cy, r, base, o = {}) {
+    const k = o.k ?? 1, leafS = o.leaf ?? 1.6;
+    disc(cx, cy, r * 0.92, (x, y) => set(x, y, base - 1.5 * k + (hash(x, y, seed + 31) - 0.5) * 0.5));        // dark interior
+    const n = Math.round(r * r * (o.density ?? 0.55));
+    const leaves = [];
+    for (let i = 0; i < n; i++) { const a = R() * 6.283, rr = Math.sqrt(R()) * r; leaves.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92]); }
+    leaves.sort((p, q) => (p[1] - q[1]));
+    for (const [lx, ly] of leaves) {
+      const dx = (lx - cx) / r, dy = (ly - cy) / r;
+      let v = base + (-dx * 0.7 - dy * 1.1) * k + (R() - 0.5) * 0.7 * k;
+      if (o.snow && dy < -0.35 && R() > 0.3) v = 8.8;
+      const ang = R() * 3.14, len = leafS + R() * 1.4, ca = Math.cos(ang), sa = Math.sin(ang);
+      for (let t = -len; t <= len; t += 0.5) {
+        const w = Math.max(0, 1 - Math.abs(t) / len) * 1.1;
+        for (let s = -w; s <= w; s += 0.5) { const px_ = lx + ca * t - sa * s, py_ = ly + sa * t + ca * s; set(px_, py_, v + (s < 0 ? 0.5 : -0.3) * k); }
+      }
+      if (R() > 0.82) set(lx - 1, ly - 1, v + 1.2 * k); // glint
+    }
+  }
+  // irregular mossy boulder
+  function rock(cx, cy, rx, ry, base, o = {}) {
+    for (let y = Math.floor(cy - ry - 3); y <= cy + ry; y++) for (let x = Math.floor(cx - rx - 3); x <= cx + rx + 3; x++) {
+      const a = Math.atan2((y - cy) / ry, (x - cx) / rx), rad = 1 + (vn(a * 1.6 + 10, cx * 0.1, seed) - 0.5) * 0.35;
+      const e = Math.hypot((x - cx) / rx, (y - cy) / ry); if (e > rad || y > cy + ry * (snowy ? 0.45 : 0.88)) continue;
+      const nx = (x - cx) / rx, ny = (y - cy) / ry;
+      let v = base - nx * 0.8 - ny * 0.7 + (fbm(x * 0.25, y * 0.25, seed + 40) - 0.5) * 1.6;
+      if (hash(x >> 1, y >> 1, seed + 41) > 0.9) v -= 1;                              // pits
+      const moss = ny < -0.15 + (fbm(x * 0.3, 1, seed + 42) - 0.5) * 0.6;
+      if (moss && !o.bare) { v = 3.8 - ny * 0.5 - nx * 0.5 + (hash(x, y, seed + 43) > 0.62 ? 1.4 : 0) - (hash(x, y, seed + 44) > 0.8 ? 1.5 : 0); if (snowy && ny < -0.4) v = 8.8; }
+      if (e > rad - 0.12 && ny > -0.4) v = 0.5;
+      set(x, y, v);
+    }
+  }
+
+  // ---------- layout ----------
+  const canopyBottom = (x) => { const gap = Math.max(0, 1 - Math.abs(x - 290) / 100); return 70 + 18 * Math.sin(x * 0.022 + 1) - gap * 58 + (x < 110 ? (110 - x) * 0.5 : 0) + (x > 450 ? (x - 450) * 0.5 : 0); };
+  const POND_Y = 190;
+  const pondE = (x, y) => ((x - 352) / 150) ** 2 + ((y - 214) / 26) ** 2;
+  const streamC = (y) => 254 - (y - 222) * 1.25 + Math.sin(y * 0.09) * 9;
+  const streamW = (y) => 13 + (y - 222) * 0.42;
+  const isWater = (x, y) => (y >= POND_Y && pondE(x, y) < 1) || (y > 222 && Math.abs(x - streamC(y)) < streamW(y));
+
+  // ---------- 1. sky gap ----------
+  for (let y = 0; y < 130; y++) for (let x = 0; x < SW; x++) set(x, y, (gloomy ? 6.6 : 8.1) + y * 0.008 + (fbm(x * 0.03, y * 0.05, seed + 50) - 0.5) * 0.6);
+  if (!gloomy && !night) { // soft clouds
+    for (let i = 0; i < 5; i++) { const cx = 210 + R() * 170, cy = 14 + R() * 40; for (let j = 0; j < 5; j++) disc(cx + (j - 2) * 7, cy + Math.abs(j - 2) * 2, 7 - Math.abs(j - 2), (x, y, t) => add(x, y, t < 0.8 ? 0.9 : 0.4)); }
+  }
+  if (gloomy) for (let i = 0; i < 9; i++) { const cx = 190 + R() * 210, cy = 10 + R() * 50; for (let j = 0; j < 6; j++) disc(cx + (j - 3) * 8, cy + (j % 2) * 3, 8, (x, y, t) => add(x, y, -0.7 * (1 - t))); }
+  const sunX = low ? (ph === 'dawn' ? 250 : 335) : 300, sunY = low ? 52 : 22;
+  if (!gloomy) disc(sunX, sunY, 24, (x, y, t) => add(x, y, night ? 0 : (1 - t) * 1.2));
+  if (!gloomy && !night) disc(sunX, sunY, 9, (x, y, t) => set(x, y, 9.3));
+
+  // ---------- 2. distant forest layers (misty) ----------
+  for (let layer = 0; layer < 3; layer++) {
+    const base = 7 - layer * 0.75, top = 70 + layer * 22;
+    for (let k = 0; k < 9 + layer * 3; k++) {                                               // misty trunks
+      const tx = R() * SW, tw = 2 + layer * 1.5 + R() * 2;
+      for (let y = top + 18; y < 200; y++) for (let x = tx; x < tx + tw; x++) set(x, y, base - 0.9 + (x - tx) / tw * 0.5);
+    }
+    const blobs = [];
+    for (let i = 0; i < 30 + layer * 10; i++) blobs.push([R() * SW, top + R() * 60, 10 + R() * 14]);
+    blobs.sort((a, b) => a[1] - b[1]).forEach(([x, y, r]) => clump(x, y, r, base - (y - top) * 0.012, { k: 0.35 + layer * 0.12, density: 0.35, leaf: 2, snow: snowy }));
+  }
+
+  // ---------- 3. cliff of stone slabs (voronoi) + two-tier waterfall ----------
+  const CX0 = 318, CX1 = 478, CY0 = 70, CY1 = 206;
+  const seeds = []; for (let i = 0; i < 70; i++) seeds.push([CX0 + R() * (CX1 - CX0), CY0 + R() * (CY1 - CY0), R()]);
+  for (let y = CY0; y < CY1; y++) {
+    const l = CX0 + 22 * vn(y * 0.05, 1, seed) + (y < 100 ? (100 - y) * 1.1 : 0), r = CX1 - 18 * vn(y * 0.06, 9, seed) - (y < 100 ? (100 - y) * 0.7 : 0);
+    for (let x = Math.floor(l); x <= r; x++) {
+      let d1 = 1e9, d2 = 1e9, s1 = null;
+      for (const s of seeds) { const dd = ((x - s[0]) * 0.42) ** 2 + (y - s[1]) ** 2; if (dd < d1) { d2 = d1; d1 = dd; s1 = s; } else if (dd < d2) d2 = dd; }
+      const edge = Math.sqrt(d2) - Math.sqrt(d1);
+      let v = 2.3 + s1[2] * 1.2 - (y - s1[1]) * 0.06 - (x - s1[0]) * 0.012 + (fbm(x * 0.3, y * 0.3, seed + 60) - 0.5) * 1.3 + (fbm(x * 0.08, y * 0.5, seed + 62) - 0.5) * 0.8;
+      if (edge < 0.9 + fbm(x * 0.2, y * 0.2, seed + 63) * 1.2) v = 0.9 + hash(x, y, seed) * 0.6;
+      else if (edge < 2.2 && y < s1[1]) v += 1.1;                                     // lit top edge of each slab
+      if (y < s1[1] - 2 && edge > 1.2 && edge < 3.5 && fbm(x * 0.4, y * 0.4, seed + 61) > 0.52) v = 4.2 + hash(x, y, seed) * 1.4;  // moss on ledges
+      if (x < l + 1 || x > r - 1) v = 0.6;
+      set(x, y, v);
+    }
+  }
+  for (let x = CX0 - 6; x < CX1 + 10; x += 5) { if (Math.abs(x - 392) < 16) continue; clump(x, CY0 + 14 + Math.abs(x - 398) * 0.12 + Math.sin(x) * 4, 6 + R() * 7, 3.8, { snow: snowy }); }
+  for (let i = 0; i < 10; i++) { const x = CX0 + 20 + R() * 130; if (Math.abs(x - 392) < 26) continue; const len = 20 + R() * 60; line(x, 84, x + (R() - 0.5) * 6, 84 + len, (a, b, t) => { set(a, b, 1.2); if (R() > 0.55) set(a + (R() > 0.5 ? 1 : -1), b, 4.2 - t); }); }
+  // ferns / tufts growing out of the cliff
+  for (let i = 0; i < 9; i++) { const x = CX0 + 10 + R() * 140, y = 100 + R() * 90; if (Math.abs(x - 392) < 30) continue; clump(x, y, 3 + R() * 3, 4.2, { leaf: 1.2, density: 0.8 }); }
+  // the falls
+  function fall(x0, x1, y0, y1, sd) {
+    for (let y = y0; y < y1; y++) {
+      const a = x0 - (y - y0) * 0.04, b = x1 + (y - y0) * 0.06;
+      for (let x = Math.floor(a); x <= b; x++) {
+        const t = (x - a) / (b - a), s = vn(x * 0.7, (y - y0) * 0.06 - x * 0.2, sd), s2 = vn(x * 1.6, (y - y0) * 0.14, sd + 1);
+        let v = 6.4 + s * 2.4 + s2 * 0.8 - Math.abs(t - 0.45) * 1.4;
+        if (x <= a + 0.8) v = 3.2; if (x >= b - 0.8) v = 4;
+        if ((y - y0) < 4) v = 8.8 - (y - y0) * 0.3;                                         // the lip
+        set(x, y, Math.min(9.4, v));
+      }
+    }
+  }
+  fall(380, 404, 74, 146, seed + 70);
+  rock(392, 152, 26, 9, 2.8, { bare: true });
+  for (let i = 0; i < 40; i++) disc(372 + R() * 42, 142 + R() * 8, 1 + R() * 2.5, (x, y, t) => set(x, y, 9 - t * 1.4));     // foam on the ledge
+  fall(372, 412, 150, 200, seed + 71);
+  for (let i = 0; i < 70; i++) disc(360 + R() * 64, 193 + R() * 9, 1 + R() * 3.4, (x, y, t) => set(x, y, 9.2 - t * 1.6));  // splash
+  disc(392, 196, 46, (x, y, t) => add(x, y, (1 - t) * (1 - t) * 2.2));                                                     // mist
+
+  // ---------- 4. far bank bushes + banks ----------
+  for (let i = 0; i < 40; i++) { const x = R() * SW, y = 172 + R() * 20; if (x > 352 && x < 432) continue; clump(x, y, 7 + R() * 9, 3.8, { snow: snowy }); }
+  for (let y = 186; y < SH; y++) for (let x = 0; x < SW; x++) {
+    if (isWater(x, y)) continue;
+    let v = 3.5 - (y - 186) * 0.006 + (fbm(x * 0.06, y * 0.12, seed + 80) - 0.5) * 2;
+    if (snowy) v = 7.6 + (fbm(x * 0.1, y * 0.1, seed + 81) - 0.5) * 1.4;
+    set(x, y, v);
+  }
+  // dark water edges + muddy bank lip
+  for (let y = POND_Y - 2; y < SH; y++) for (let x = 1; x < SW - 1; x++) {
+    if (!isWater(x, y)) continue;
+    if (!isWater(x, y - 1) || !isWater(x - 1, y) || !isWater(x + 1, y)) { set(x, y, 0.8); if (!isWater(x, y - 1)) set(x, y - 1, 1.6); }
+  }
+
+  // ---------- 5. rocks + stepping stones + lantern ----------
+  [[214, 196, 24, 13], [480, 202, 26, 15], [298, 232, 13, 7], [176, 214, 16, 10], [440, 236, 14, 7], [126, 226, 12, 8]].forEach(([x, y, rx, ry]) => rock(x, y, rx, ry, 2.2));
+  [[252, 246, 8, 4], [234, 262, 9, 4.5], [262, 232, 7, 3.6], [214, 276, 9, 4]].forEach(([x, y, rx, ry]) => rock(x, y, rx, ry, 3));
+  // stone lantern (toro) on the left bank
+  const lanternLit = night || ph === 'dusk' || (gloomy && ph !== 'day');
+  (function lantern(x, y) {
+    const shp = [[-9, 9, 0, 3, 3.6], [-3, 3, -14, 0, 3.4], [-8, 8, -17, -14, 3.8], [-6, 6, -27, -17, 3.2], [-12, 12, -31, -27, 3.9], [-8, 8, -34, -31, 3.5], [-2, 2, -38, -34, 3.8]];
+    shp.forEach(([a, b, c, e, v]) => { for (let yy = y + c; yy < y + e; yy++) for (let xx = x + a; xx <= x + b; xx++) { let vv = v - (xx - x) / 12 * 1.2 + (hash(xx, yy, seed + 90) - 0.5) * 0.8; if (xx === x + a || xx === x + b || yy === y + c) vv = 0.7; set(xx, yy, vv); } });
+    for (let yy = y - 25; yy < y - 19; yy++) for (let xx = x - 3; xx <= x + 3; xx++) set(xx, yy, lanternLit ? 9.4 : 1.2);   // window
+    if (snowy) for (let xx = x - 12; xx <= x + 12; xx++) { set(xx, y - 32, 8.8); set(xx, y - 33, 8.8); }
+    window.__lantern = [x, y - 22];
+  })(140, 202);
+
+  // individual grass blades (drawn after the rocks so they tuck around them)
+  if (!snowy) for (let i = 0; i < 4200; i++) {
+    const x = R() * SW, y = 192 + R() * 92; if (isWater(x, y)) continue;
+    const h = 2 + R() * (3 + (y - 190) * 0.07), lean = (R() - 0.5) * 3 + (x < 270 ? -0.6 : 0.6), v0 = Math.min(get(x, y), 3.6);
+    line(x, y, x + lean, y - h, (px_, py_, t) => set(px_, py_, v0 - 1.4 + t * 3.4 + (t > 0.8 && R() > 0.7 ? 1 : 0)));
+  }
+
+  // ---------- 6. great trees ----------
+  function trunk(xa, xb, lean, lit, rootSide) {
+    for (let y = 0; y < SH; y++) {
+      const flare = y > 226 ? Math.min(26, (y - 226) ** 1.3 * 0.4) : 0, off = Math.sin(y * 0.022) * lean + Math.sin(y * 0.07) * 2;
+      const a = xa + off - flare * (rootSide < 0 ? 1.2 : 0.6), b = xb + off + flare * (rootSide > 0 ? 1.2 : 0.6);
+      for (let x = Math.floor(a); x <= b; x++) {
+        const t = (x - a) / Math.max(1, b - a), tl = lit > 0 ? t : 1 - t;
+        const fiss = vn(x * 0.45, y * 0.035, seed + 100), fine = vn(x * 1.3, y * 0.12, seed + 101);
+        let v = 0.6 + tl * 2.4 + (fiss - 0.5) * 1.8 + (fine - 0.5) * 0.7;
+        if (fiss < 0.32) v -= 1.1;                                       // deep fissures
+        if (fiss > 0.7 && tl > 0.5) v += 0.8;                            // ridges catching light
+        const moss = fbm(x * 0.12, y * 0.06, seed + 102);
+        if (moss > 0.66 && tl > 0.45) v = 3 + tl * 0.8 + (hash(x, y, seed) > 0.65 ? 0.9 : 0) + (snowy ? 4 : 0);
+        if (x <= a + 1 || x >= b - 1) v = 0.15;
+        set(x, y, v);
+      }
+    }
+    // roots snaking into the grass
+    for (let k = 0; k < 4; k++) { const sx = (rootSide > 0 ? xb : xa) + (rootSide > 0 ? -6 : 6) - k * 8 * rootSide * -1, ex = sx + rootSide * (16 + k * 9), ey = 250 + k * 8; line(sx, 222 + k * 3, ex, ey, (x, y, t) => { const w = 4 * (1 - t) + 1; for (let j = -w; j <= w; j += 0.5) set(x, y + j, j < -w + 1 ? 3 : j > w - 1 ? 0.3 : 1.4 + (1 - t) * 0.6); }); }
+    // a knothole
+    const ky = 150 + (xa % 30), kx = (xa + xb) / 2 + Math.sin(ky * 0.022) * lean;
+    disc(kx, ky, 5, (x, y, t) => set(x, y, t > 0.75 ? 2.6 : 0.2));
+  }
+  trunk(18, 70, 6, 1, 1);
+  trunk(482, 524, -5, -1, -1);
+  // ivy climbing the left trunk
+  for (let y = 60; y < 240; y += 2) {
+    const x = 56 + Math.sin(y * 0.06) * 8 + Math.sin(y * 0.19) * 3;
+    set(x, y, 0.8);
+    if (y % 8 === 0) { const s = (y / 8) % 2 ? 1 : -1; disc(x + s * 3, y, 2, (xx, yy, t) => set(xx, yy, 3.4 - t * 1.6 + (xx < x ? 0.6 : 0))); }
+  }
+  // branches
+  const branch = (x0, y0, x1, y1, w) => line(x0, y0, x1, y1, (x, y, t) => { const ww = w * (1 - t * 0.55); for (let j = -ww; j <= ww; j += 0.5) set(x, y + j, j < -ww + 1.2 ? 3.6 + (hash(x, y, seed) > 0.6 ? 1 : 0) : j > ww - 1 ? 0.3 : 1.6 + (vn(x * 0.4, j, seed) - 0.5)); });
+  branch(60, 80, 200, 46, 7); branch(54, 56, 150, 6, 5); branch(490, 64, 400, 20, 6);
+  // hanging moss from the big branch
+  for (let i = 0; i < 12; i++) { const x = 100 + R() * 90, y0 = 70 - (x - 80) * 0.27, len = 8 + R() * 22; line(x, y0, x + (R() - 0.5) * 3, y0 + len, (px_, py_, t) => { set(px_, py_, 4.4 - t * 1.4); if (R() > 0.6) set(px_ + 1, py_, 3.4); }); }
+
+  // ---------- 7. canopy (leaves a gap for the sky) ----------
+  const can = [];
+  for (let i = 0; i < 300; i++) { const x = R() * (SW + 40) - 20, yb = canopyBottom(x), y = -10 + R() * (yb + 10); can.push([x, y, 6 + R() * 9]); }
+  can.sort((a, b) => a[1] - b[1]).forEach(([x, y, r]) => clump(x, y, r, 1.6 + Math.max(0, y) * 0.022, { snow: snowy, k: 1.15 }));
+  // hanging vines with leaves
+  for (let i = 0; i < 26; i++) {
+    const x = 100 + R() * 360; if (x > 362 && x < 420) continue;
+    const y0 = canopyBottom(x) - 6, len = 16 + R() * 70, sw = R() * 6;
+    for (let k = 0; k < len; k++) {
+      const xx = x + Math.sin(k * 0.08 + sw) * 2.5, y = y0 + k; set(xx, y, 1.1);
+      if (k % 4 === 0) { const s = (k / 4) % 2 ? 1 : -1; set(xx + s, y, 4.8); set(xx + s * 2, y - 1, 5.4 + (snowy ? 2 : 0)); set(xx + s * 2, y, 3.6); }
+    }
+    disc(x + Math.sin(len * 0.08 + sw) * 2.5, y0 + len, 1.6, (xx, yy) => set(xx, yy, 5.6));
+  }
+
+  // ---------- 8. creatures ----------
+  // a deer drinking at the pond (day, dawn, dusk)
+  if (!night && !wet) (function deer(x, y) {
+    const pts = [];
+    const body = (px_, py_, v) => pts.push([px_, py_, v]);
+    disc(x, y, 1, () => {});
+    for (let yy = -9; yy <= 9; yy++) for (let xx = -19; xx <= 19; xx++) { const e = (xx / 19) ** 2 + (yy / 9) ** 2; if (e <= 1) body(x + xx, y + yy, 2.6 - yy * 0.14 + xx * 0.02 + (yy > 4 ? 1.8 : 0)); }           // body, pale belly
+    line(x - 15, y - 3, x - 27, y + 12, (px_, py_, t) => { for (let j = -4.5 + t; j <= 4.5 - t; j++) body(px_ + j * 0.6, py_ + j * 0.3, 3.4 - j * 0.12); });   // neck, lowered
+    for (let yy = -4; yy <= 4; yy++) for (let xx = -6; xx <= 6; xx++) if ((xx / 6) ** 2 + (yy / 4) ** 2 <= 1) body(x - 31 + xx, y + 15 + yy + xx * 0.35, 3.3 - yy * 0.15);                // head
+    body(x - 35, y + 18, 0.5); body(x - 36, y + 18, 0.5);                                                                                     // nose
+    [[-25, 9], [-23, 8]].forEach(([ex, ey]) => line(x + ex, y + ey, x + ex + 3, y + ey - 6, (px_, py_) => { body(px_, py_, 3); body(px_ + 1, py_, 4.4); }));                // ears
+    [[-13, 6.5], [-7, 6.5], [10, 6.5], [15, 6.5]].forEach(([lx, ly], i) => line(x + lx, y + ly, x + lx + (i % 2 ? 1 : -1), y + ly + 20, (px_, py_, t) => { body(px_, py_, 2.8 + (t > 0.9 ? -2 : 0)); body(px_ + 1, py_, 2.2); if (t < 0.4) body(px_ + 2, py_, 2.8); }));
+    line(x + 18, y - 6, x + 22, y - 1, (px_, py_) => { body(px_, py_, 8.6); body(px_ + 1, py_, 8.2); });                                  // white tail
+    for (let i = 0; i < 9; i++) body(x - 4 + i * 2.6, y - 5 + (i % 2) * 2, 6.4);                                                                     // dappled back spots
+    const m = new Map(); pts.forEach(([a, b, v]) => m.set(Math.round(a) + ',' + Math.round(b), v));
+    m.forEach((v, key) => { const [a, b] = key.split(',').map(Number); const edge = !m.has((a - 1) + ',' + b) || !m.has((a + 1) + ',' + b) || !m.has(a + ',' + (b - 1)) || !m.has(a + ',' + (b + 1)); set(a, b, edge ? 0.3 : v); });
+  })(282, 172);
+  // an owl on the branch at night
+  if (night) (function owl(x, y) {
+    for (let yy = -11; yy <= 11; yy++) for (let xx = -8; xx <= 8; xx++) { const e = (xx / 8) ** 2 + (yy / 11) ** 2; if (e > 1) continue; let v = 3 - yy * 0.06 + (hash(xx, yy * 2, seed) > 0.7 ? 0.8 : 0); if (yy > 0 && Math.abs(xx) < 5) v = 4.4 + ((xx + yy) % 3 === 0 ? -1 : 0); if (e > 0.85) v = 0.3; set(x + xx, y + yy, v); }
+    [-1, 1].forEach(s => { set(x + s * 6, y - 12, 0.3); set(x + s * 7, y - 13, 0.3); set(x + s * 5, y - 11, 2); disc(x + s * 3.5, y - 5, 3, (a, b, t) => set(a, b, t > 0.7 ? 0.4 : 8.6)); set(x + s * 3.5, y - 5, 0.2); });
+    set(x, y - 2, 5); set(x, y - 1, 3);
+    for (let k = -3; k <= 3; k++) set(x + k, y + 12, 0.3);
+  })(150, 52);
+
+  // ---------- 9. foreground: mushrooms, ferns, flowers ----------
+  [[104, 246, 7], [116, 252, 5], [94, 254, 4.5], [124, 258, 3.5], [430, 262, 6], [442, 266, 4]].forEach(([x, y, r]) => {
+    for (let yy = 0; yy < r * 1.3; yy++) for (let xx = -r * 0.3; xx <= r * 0.3; xx++) set(x + xx, y + yy, xx <= -r * 0.3 + 0.6 || xx >= r * 0.3 - 0.6 ? 0.4 : 7.6 - yy * 0.1);
+    for (let yy = -r * 0.9; yy <= 0; yy++) for (let xx = -r - 1; xx <= r + 1; xx++) {
+      const e = (xx / (r + 1)) ** 2 + (yy / (r * 0.9)) ** 2; if (e > 1) continue;
+      let v = 6.4 - xx / r * 1.2 + yy / r * 1.4;
+      if (hash(Math.round((x + xx) / 2), Math.round((y + yy) / 2), seed + 110) > 0.7 && e < 0.75) v = 2.2;   // spots
+      if (e > 0.82 || yy > -0.6) v = 0.3;
+      set(x + xx, y + yy, v);
+    }
+  });
+  function fern(cx, cy, size, dir, base = 0) {
+    const fronds = 7;
+    for (let f = 0; f < fronds; f++) {
+      const a0 = -Math.PI / 2 + dir * (-0.5 + f * 0.32), len = size * (0.75 + 0.25 * Math.sin(f / (fronds - 1) * Math.PI));
+      let x = cx, y = cy, ang = a0;
+      for (let k = 0; k < len; k++) {
+        ang += dir * 0.022 + 0.004 * Math.cos(ang) * 0;                         // arch outward
+        const droop = (k / len) ** 2 * 0.9;
+        x += Math.cos(ang); y += Math.sin(ang) + droop;
+        set(x, y, 0.4 + base);
+        if (k % 2 === 0 && k > 3) {
+          const leaf = Math.max(1, (len - k) * 0.22 + 1.5), nx = -Math.sin(ang), ny = Math.cos(ang);
+          for (let sd = -1; sd <= 1; sd += 2) for (let q = 1; q <= leaf; q++) {
+            const lx = x + nx * q * sd + Math.cos(ang) * q * 0.45, ly = y + ny * q * sd + Math.sin(ang) * q * 0.45 + q * 0.15;
+            set(lx, ly, (sd < 0 ? 3.4 : 2) + base + (q >= leaf - 1 ? 0.8 : 0)); set(lx, ly + 1, 0.6 + base);
+          }
+        }
+      }
+    }
+  }
+  fern(112, 282, 54, 1, 0.6); fern(36, 284, 50, -1, 0.4); fern(186, 284, 38, 1, 1); fern(456, 282, 52, -1, 0.6); fern(522, 284, 44, 1, 0.4); fern(338, 284, 30, 1, 1.2);
+  // flowers: daisy clusters, bluebells, flowering tufts
+  const daisy = (x, y, big) => { set(x, y + 1, 1); set(x, y + 2, 1); [[0, -1], [-1, 0], [1, 0], [0, 1]].forEach(([a, b]) => set(x + a, y + b, 9.2)); if (big) [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => set(x + a, y + b, 7.4)); set(x, y, 5.8); };
+  for (let c = 0; c < 26; c++) {
+    const cx = 30 + R() * 480, cy = 200 + R() * 76; if (isWater(cx, cy) || isWater(cx, cy + 6)) continue;
+    const kind = R(), n = 3 + Math.floor(R() * 6);
+    for (let i = 0; i < n; i++) {
+      const x = cx + (R() - 0.5) * 18, y = cy + (R() - 0.5) * 8; if (isWater(x, y)) continue;
+      if (kind < 0.55) daisy(x, y, R() > 0.5);
+      else if (kind < 0.8) { line(x, y + 6, x + 1, y - 3, (a, b) => set(a, b, 1)); for (let k = 0; k < 3; k++) { set(x + 2, y - 2 + k * 3, 7.8); set(x + 2, y - 1 + k * 3, 5.6); set(x + 3, y - 1 + k * 3, 4.2); } }
+      else { disc(x, y + 2, 3, (a, b, t) => set(a, b, 2.2 + (1 - t) * 1.2 - (b - y) * 0.2)); set(x - 1, y - 1, 9); set(x + 1, y, 9); set(x, y - 2, 8.6); }
+    }
+  }
+  // ---------- 10. pond reflections + ripples ----------
+  const snap = L.slice();
+  for (let y = POND_Y; y < SH; y++) for (let x = 0; x < SW; x++) {
+    if (!isWater(x, y)) continue;
+    const i = y * SW + x;
+    if (!isWater(x, y - 1) || !isWater(x - 1, y) || !isWater(x + 1, y)) continue;   // keep the dark edge
+    const depth = y - POND_Y, sy = POND_Y - 2 - depth * 1.15 - 2, sx = x + Math.sin(y * 0.9 + x * 0.05) * 1.3 * (1 + depth * 0.02);
+    let v;
+    if (sy > 0 && depth < 60) { const src = snap[Math.max(0, Math.round(sy)) * SW + Math.max(0, Math.min(SW - 1, Math.round(sx)))]; v = src * 0.62 + 1.6; }
+    else v = 5.4 - (y - 250) * 0.03 + (fbm(x * 0.05, y * 0.2, seed + 120) - 0.5) * 1.8 + (Math.abs(x - streamC(y)) > streamW(y) - 4 ? -1.6 : 0);
+    if (hash(Math.floor(x / 6), y, seed + 121) > 0.8 && y % 3 === 0) v += 2.2;      // ripple highlights
+    else if (y % 3 === 1 && hash(Math.floor(x / 6), y - 1, seed + 121) > 0.8) v -= 0.8;
+    L[i] = v;
+  }
+  // lily pads
+  for (let i = 0; i < 9; i++) { const x = 230 + R() * 230, y = 210 + R() * 26; if (!isWater(x, y) || Math.abs(x - 392) < 30) continue; for (let yy = -3; yy <= 3; yy++) for (let xx = -6; xx <= 6; xx++) { const e = (xx / 6) ** 2 + (yy / 3) ** 2; if (e > 1 || (xx > 0 && Math.abs(yy) < 0.6)) continue; set(x + xx, y + yy, e > 0.7 ? 0.6 : 3.6 - yy * 0.3 + (xx * 3 + yy) % 4 * 0.2); } if (R() > 0.5) disc(x - 2, y - 2, 1.6, (a, b) => set(a, b, 9)); }
+
+  // ---------- 11. lighting ----------
+  if (!gloomy) {
+    const slope = low ? 1.05 : 0.62, rayK = night ? 2.2 : 3.6, ox = sunX;
+    for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+      const u = (x - ox) + (y - sunY) * slope, band = Math.sin(u * 0.075) * 0.5 + Math.sin(u * 0.023 + 1.3) * 0.5;
+      if (band > 0.42 && u > -170 && u < 190 && y > sunY - 10) add(x, y, (band - 0.42) * rayK * (1 - y / SH * 0.55));
+    }
+    if (!night) for (let i = 0; i < 160; i++) { const x = 120 + R() * 300, y = 40 + R() * 180; const u = (x - ox) + (y - sunY) * slope; if (Math.sin(u * 0.075) * 0.5 + Math.sin(u * 0.023 + 1.3) * 0.5 > 0.5) set(x, y, 9.4); }  // dust motes
+  }
+  let mul = 1, offs = 0;
+  if (night) { mul = gloomy ? 0.36 : 0.42; offs = 0.12; }
+  else if (ph === 'dusk') mul = 0.74;
+  else if (ph === 'dawn') { mul = 0.86; offs = 0.3; }
+  if (gloomy && !night) mul *= 0.87;
+  for (let i = 0; i < L.length; i++) L[i] = L[i] * mul + offs;
+  if (night) {
+    if (!gloomy) { disc(300, 22, 11, (x, y, t) => set(x, y, t > 0.86 ? 7 : 9.2 - (hash(x >> 1, y >> 1, seed) > 0.75 ? 0.9 : 0))); disc(300, 22, 30, (x, y, t) => add(x, y, (1 - t) * 1.2)); }
+    for (let y = 70; y < 205; y++) for (let x = 366; x < 420; x++) if (get(x, y) > 2.6) add(x, y, 2);      // moonlit falls
+  }
+  if (lanternLit) { const [lx, ly] = window.__lantern; disc(lx, ly, 46, (x, y, t) => add(x, y, (1 - t) ** 2 * 3.2)); for (let yy = ly - 3; yy < ly + 3; yy++) for (let xx = lx - 3; xx <= lx + 3; xx++) set(xx, yy, 9.5); }
+  if (cat === 'fog') for (let y = 40; y < SH; y++) { const a = 0.55 * Math.sin((y - 40) / (SH - 40) * Math.PI); for (let x = 0; x < SW; x++) { const i = y * SW + x, w = a * (0.75 + 0.5 * fbm(x * 0.02, y * 0.04, seed + 130)); L[i] = L[i] * (1 - w) + (night ? 3 : 7.4) * w; } }
+
+  // ---------- 12. fireflies, butterflies, weather ----------
+  if (night && !wet) for (let i = 0; i < 60; i++) {
+    const x = 60 + R() * 420, y = 70 + R() * 200;
+    disc(x, y, 6, (a, b, t) => add(a, b, (1 - t) ** 2 * 1.6));
+    set(x, y, 9.6); if (R() > 0.4) { set(x + 1, y, 8); set(x - 1, y, 8); set(x, y - 1, 8); set(x, y + 1, 8); }
+  }
+  if (!night && fair) [[200, 120, 1], [250, 150, 0], [150, 170, 1], [330, 108, 0]].forEach(([x, y, w]) => {
+    const wing = w ? 8.8 : 1; const up = R() > 0.5 ? -1 : 0;
+    line(x, y - 2, x, y + 3, (a, b) => set(a, b, 0.3));
+    [-1, 1].forEach(s => { for (let yy = -4; yy <= 0; yy++) for (let xx = 1; xx <= 4 + yy * 0.5; xx++) set(x + s * xx, y + yy + up, (xx === 1 || yy === -4) ? 0.4 : wing); for (let yy = 1; yy <= 3; yy++) for (let xx = 1; xx <= 3 - yy * 0.6; xx++) set(x + s * xx, y + yy, wing === 1 ? 4 : 6.4); });
+    set(x - 1, y - 4, 0.3); set(x + 1, y - 4, 0.3);
+  });
+  if (wet) {
+    for (let i = 0; i < 900; i++) { const x = R() * (SW + 40), y = R() * SH, len = 5 + R() * 6; line(x, y, x - len * 0.35, y + len, (a, b) => add(a, b, night ? 1.4 : 1.3)); }
+    for (let i = 0; i < 22; i++) { const x = 220 + R() * 260, y = 200 + R() * 40; if (!isWater(x, y)) continue; const rr = 2 + R() * 3; for (let a = 0; a < 6.28; a += 0.4) set(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.35, night ? 3.6 : 7.6); }
+  }
+  if (cat === 'storm') { const bolt = [[296, 0], [286, 18], [300, 22], [282, 50], [292, 52], [276, 80]]; for (let i = 0; i < bolt.length - 1; i++) line(bolt[i][0], bolt[i][1], bolt[i + 1][0], bolt[i + 1][1], (x, y) => { set(x, y, 9.6); set(x + 1, y, 9.6); set(x - 1, y, 0); set(x + 2, y, 0); }); }
+  if (snowy) for (let i = 0; i < 700; i++) { const x = R() * SW, y = R() * SH, s = R(); set(x, y, 9.4); if (s > 0.6) { set(x + 1, y, 9.2); set(x, y + 1, 9.2); set(x + 1, y + 1, 9); } if (s > 0.93) { set(x - 1, y, 8.6); set(x, y - 1, 8.6); set(x + 2, y, 8.6); set(x, y + 2, 8.6); } }
+
+  // ---------- 13. dither to the Kindle's 16 greys, 2x ----------
+  const B8 = [[0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],[12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],[3,35,11,43,1,33,9,41],[51,19,59,27,49,17,57,25],[15,47,7,39,13,45,5,37],[63,31,55,23,61,29,53,21]];
+  const off = document.createElement('canvas'); off.width = SW; off.height = SH;
+  const oc = off.getContext('2d'), img = oc.createImageData(SW, SH);
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const v = Math.max(0, Math.min(15, L[y * SW + x] / 9.4 * 15)), a = Math.floor(v), f = v - a;
+    const q = (f * 64 > B8[y & 7][x & 7] + 0.5) ? Math.min(15, a + 1) : a;
+    const g = (x < 2 || y < 2 || x >= SW - 2 || y >= SH - 2) ? 0 : q * 17, i = (y * SW + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = g; img.data[i + 3] = 255;
+  }
+  oc.putImageData(img, 0, 0);
+  const cv = document.getElementById('scene'), c2 = cv.getContext('2d');
+  c2.imageSmoothingEnabled = false; c2.setTransform(1, 0, 0, 1, 0, 0);
+  c2.drawImage(off, 0, 0, SW * 2, SH * 2);
+}
+
+/* ---------- 16x16 weather icons ---------- */
+function icon(canvas, code, isNight) {
+  ctx = canvas.getContext('2d'); W = 16; H = 16; ctx.clearRect(0, 0, 16, 16);
+  const cat = category(code);
+  const sun = (cx, cy, r) => { for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4; px(Math.round(cx + Math.cos(ang) * (r + 2)), Math.round(cy + Math.sin(ang) * (r + 2)), 0); } blob([[cx, cy, r]], () => 6, 0); };
+  const moon = (cx, cy, r) => { blob([[cx, cy, r]], () => 5, 0); blob([[cx + 2, cy - 1.5, r - 0.6]], () => 6, null); };
+  const cloud = (cx, cy, fill) => blob([[cx, cy, 3.2], [cx - 3.5, cy + 1.5, 2.4], [cx + 3.5, cy + 1.5, 2.6]], () => fill, 0);
+  if (cat === 'clear') isNight ? moon(8, 8, 5) : sun(8, 8, 4);
+  else if (cat === 'partly') { isNight ? moon(5, 5, 3.6) : sun(5, 5, 3); cloud(9.5, 9.5, 6); }
+  else if (cat === 'cloudy') { cloud(6, 6, 4); cloud(9, 9, 6); }
+  else if (cat === 'fog') { cloud(8, 5, 5); for (const y of [10, 12, 14]) for (let x = 2 + (y % 4); x < 14; x++) if (x % 3) px(x, y, 0); }
+  else if (cat === 'rain') { cloud(8, 5, 3); for (const [x, y] of [[4, 11], [8, 12], [12, 11], [6, 14], [10, 14]]) { px(x, y, 0); px(x - 1, y + 1, 0); } }
+  else if (cat === 'snow') { cloud(8, 5, 5); for (const [x, y] of [[4, 12], [8, 11], [12, 12], [6, 14], [10, 14]]) { px(x, y, 0); px(x + 1, y, 2); px(x, y + 1, 2); } }
+  else if (cat === 'storm') { cloud(8, 5, 2); for (const [x, y] of [[9, 9], [8, 10], [7, 11], [9, 11], [8, 12], [7, 13], [6, 14]]) px(x, y, 0); }
+}
+
+/* ---------- fill in the page ---------- */
+function render(d) {
+  document.getElementById('weekday').textContent = d.weekday;
+  document.getElementById('datebig').textContent = d.dateLong;
+  document.getElementById('updated').textContent = 'updated ' + d.updated;
+  const w = d.weather;
+  if (w && w.ok) {
+    document.getElementById('temp').textContent = Math.round(w.temp) + '°';
+    document.getElementById('cond').textContent = CONDITION[category(w.code)];
+    document.getElementById('details').innerHTML = `<span>feels <b>${Math.round(w.feels)}°</b></span><span>high <b>${Math.round(w.hi)}°</b> low <b>${Math.round(w.lo)}°</b></span><span>rain <b>${w.rain}%</b></span><span>wind <b>${Math.round(w.wind)} km/h</b></span>`;
+    icon(document.getElementById('nowicon'), w.code, d.phase === 'night');
+  } else {
+    document.getElementById('cond').textContent = 'Weather unavailable';
+  }
+  const fc = document.getElementById('forecast'); fc.innerHTML = '';
+  fc.style.display = (d.daily || []).length ? '' : 'none';
+  document.getElementById('details').style.display = (w && w.ok) ? '' : 'none';
+  (d.daily || []).slice(0, 5).forEach(x => {
+    const el = document.createElement('div'); el.className = 'day';
+    el.innerHTML = `<div class="dn pixel">${x.day}</div><canvas width="16" height="16"></canvas><div class="hl">${Math.round(x.hi)}° <span>${Math.round(x.lo)}°</span></div><div class="rp">${x.rain}% rain</div>`;
+    fc.appendChild(el); icon(el.querySelector('canvas'), x.code, false);
+  });
+  const r = d.reading || {};
+  document.getElementById('btitle').textContent = r.title || 'Nothing on the go';
+  document.getElementById('bauthor').textContent = r.author || '';
+  const bar = document.getElementById('bar'); bar.innerHTML = '';
+  const pct = Math.max(0, Math.min(100, r.progress || 0));
+  for (let i = 0; i < 12; i++) { const s = document.createElement('i'); if ((i + 1) / 12 <= pct / 100 + 1e-9) s.className = 'on'; bar.appendChild(s); }
+  bar.insertAdjacentHTML('beforeend', `<b>${pct}%</b>`);
+  const cd = document.getElementById('countdowns'); cd.querySelectorAll('.cd').forEach(n => n.remove());
+  (d.countdowns || []).slice(0, 2).forEach(c => cd.insertAdjacentHTML('beforeend',
+    `<div class="cd"><div class="n pixel">${c.days === 0 ? '!!' : c.days}</div><div class="t">${c.days === 0 ? 'today!' : c.days === 1 ? 'day' : 'days'}<small>until ${c.label}</small></div></div>`));
+  const q = d.quote || {};
+  document.getElementById('quote').innerHTML = `${q.text || ''}<span class="by">— ${q.by || ''}</span>`;
+  drawScene(d);
+}
+window.render = render;
+if (!window.__RENDERER__) document.fonts.ready.then(() => render(SAMPLE));
+</script>
+</body>
+</html>

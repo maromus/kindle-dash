@@ -1,0 +1,75 @@
+{
+  "location": {
+    "name": "Adelaide",
+    "latitude": -34.93,
+    "longitude": 138.6,
+    "timezone": "Australia/Adelaide"
+  },
+  "reading": {
+    "title": "Berserk, Volume 1",
+    "author": "Kentaro Miura",
+    "progress": 35
+  },
+  "countdowns": [
+    {
+      "label": "Christmas",
+      "date": "12-25",
+      "yearly": true
+    },
+    {
+      "label": "New Year's Eve",
+      "date": "12-31",
+      "yearly": true
+    }
+  ],
+  "quotes": [
+    {
+      "text": "Not all who wander are lost. Some are just looking for the good coffee.",
+      "by": "a cosy proverb"
+    },
+    {
+      "text": "Be kind, for everyone you meet is fighting a hard battle.",
+      "by": "Ian Maclaren"
+    },
+    {
+      "text": "Adopt the pace of nature: her secret is patience.",
+      "by": "Ralph Waldo Emerson"
+    },
+    {
+      "text": "Very little is needed to make a happy life.",
+      "by": "Marcus Aurelius"
+    },
+    {
+      "text": "A journey of a thousand miles begins with a single step.",
+      "by": "Lao Tzu"
+    },
+    {
+      "text": "I took a walk in the woods and came out taller than the trees.",
+      "by": "Henry David Thoreau"
+    },
+    {
+      "text": "Save a little side quest for tomorrow.",
+      "by": "a cosy proverb"
+    },
+    {
+      "text": "We are all in the gutter, but some of us are looking at the stars.",
+      "by": "Oscar Wilde"
+    },
+    {
+      "text": "If you have a garden and a library, you have everything you need.",
+      "by": "Cicero"
+    },
+    {
+      "text": "Rest is not idleness.",
+      "by": "John Lubbock"
+    },
+    {
+      "text": "One cannot think well, love well, sleep well, if one has not dined well.",
+      "by": "Virginia Woolf"
+    },
+    {
+      "text": "Stay a while. The kettle's on and the frogs are singing.",
+      "by": "a cosy proverb"
+    }
+  ]
+}
