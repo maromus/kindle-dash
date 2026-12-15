@@ -17,11 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 1. draw the picture and upload it
   build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,5 +31,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
+
+  # 2. publish it (a separate job, so the upload has registered before we look for it)
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
